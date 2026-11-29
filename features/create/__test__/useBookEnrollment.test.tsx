@@ -28,11 +28,23 @@ jest.mock('../api/useGetBookInfo', () => ({
 						author: 'Test Author',
 						pubdate: '19990927',
 					},
-			  ]
+				]
 			: [],
 		isLoading: false,
 		isError: false,
 		refetch: mockRefetch,
+	}),
+}));
+
+// 모킹: 서재 데이터 - 이미 등록된 책 한 권 (예전 네이버 형식 BookId)
+jest.mock('@/entities/archive/api/useGetReadingLog', () => ({
+	__esModule: true,
+	useGetReadingLog: () => ({
+		data: {
+			data: [
+				{ BookId: '8937460440 9788937460449', Category: 'literature-arts' },
+			],
+		},
 	}),
 }));
 
@@ -130,6 +142,38 @@ describe('useBookEnrollment hook', () => {
 		});
 		expect(result.current.getBookTitle()).toBe(dummyBook.title);
 		expect(result.current.open).toBe(false);
+	});
+
+	it('handleSelectBook reuses the existing BookId and category for a book already in the library', () => {
+		const { result } = renderHook(() => useBookEnrollment());
+		act(() => {
+			result.current.handleSelectBook({
+				title: '데미안',
+				// 카카오 형식 (같은 책의 13자리 ISBN 포함)
+				isbn: '89374604XX 9788937460449',
+				publisher: '민음사',
+				author: '헤르만 헤세',
+				pubdate: '20000101',
+			});
+		});
+		expect(result.current.getValues('bookIsbn')).toBe(
+			'8937460440 9788937460449',
+		);
+		expect(result.current.getValues('category')).toBe('literature-arts');
+	});
+
+	it('handleSelectBook stores a new book with its ISBN13', () => {
+		const { result } = renderHook(() => useBookEnrollment());
+		act(() => {
+			result.current.handleSelectBook({
+				title: '새 책',
+				isbn: '1234567890 9781234567897',
+				publisher: '출판사',
+				author: '저자',
+				pubdate: '20260101',
+			});
+		});
+		expect(result.current.getValues('bookIsbn')).toBe('9781234567897');
 	});
 
 	it('getBookTitle returns default text if bookTitle is empty', () => {

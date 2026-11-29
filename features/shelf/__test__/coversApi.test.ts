@@ -23,15 +23,14 @@ const createRes = () => {
 	return res;
 };
 
-const naverResponse = (items: unknown[], ok = true, status = 200) =>
-	({ ok, status, json: async () => ({ items }) }) as Response;
+const kakaoResponse = (documents: unknown[], ok = true, status = 200) =>
+	({ ok, status, json: async () => ({ meta: {}, documents }) }) as Response;
 
 describe('GET /api/books/covers', () => {
 	const fetchMock = jest.fn();
 
 	beforeEach(() => {
-		process.env.NAVER_SEARCH_CLIENT_ID = 'id';
-		process.env.NAVER_SEARCH_CLIENT_SECRET = 'secret';
+		process.env.KAKAO_REST_API_KEY = 'kakao-key';
 		global.fetch = fetchMock as unknown as typeof fetch;
 		fetchMock.mockReset();
 		(getServerSession as jest.Mock).mockResolvedValue({ user: { name: 'a' } });
@@ -46,7 +45,7 @@ describe('GET /api/books/covers', () => {
 		expect(res.statusCode).toBe(405);
 	});
 
-	it('로그인하지 않으면 네이버를 호출하지 않고 401', async () => {
+	it('로그인하지 않으면 카카오를 호출하지 않고 401', async () => {
 		(getServerSession as jest.Mock).mockResolvedValue(null);
 		const res = createRes();
 		await handler(
@@ -65,22 +64,24 @@ describe('GET /api/books/covers', () => {
 		}
 	});
 
-	it('ISBN이 일치하는 표지만 돌려주고, 다른 책이 검색되면 null', async () => {
+	it('ISBN 검색으로 표지를 찾고, 다른 책이 검색되면 null', async () => {
 		fetchMock.mockImplementation(async (url: string) => {
-			const query = new URL(url).searchParams.get('query');
-			if (query === '9788937460449') {
-				return naverResponse([
+			const params = new URL(url).searchParams;
+			expect(params.get('target')).toBe('isbn');
+			expect(params.get('size')).toBe('1');
+			if (params.get('query') === '9788937460449') {
+				return kakaoResponse([
 					{
 						isbn: '8937460440 9788937460449',
-						image: 'https://shopping-phinf.pstatic.net/a.jpg',
+						thumbnail: 'https://search1.kakaocdn.net/thumb/a.jpg',
 					},
 				]);
 			}
 			// 다른 책이 검색된 경우
-			return naverResponse([
+			return kakaoResponse([
 				{
 					isbn: '9791111111111',
-					image: 'https://shopping-phinf.pstatic.net/b.jpg',
+					thumbnail: 'https://search1.kakaocdn.net/thumb/b.jpg',
 				},
 			]);
 		});
@@ -100,24 +101,23 @@ describe('GET /api/books/covers', () => {
 		expect(res.statusCode).toBe(200);
 		expect(res.body).toEqual({
 			covers: {
-				'9788937460449': 'https://shopping-phinf.pstatic.net/a.jpg',
+				'9788937460449': 'https://search1.kakaocdn.net/thumb/a.jpg',
 				'9788900000000': null,
 			},
 		});
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(fetchMock.mock.calls[0][1].headers).toEqual({
-			'X-Naver-Client-Id': 'id',
-			'X-Naver-Client-Secret': 'secret',
+			Authorization: 'KakaoAK kakao-key',
 		});
 		expect(res.headers['Cache-Control']).toBe('private, max-age=86400');
 	});
 
-	it('네이버 오류나 http 표지 주소는 null로 처리', async () => {
+	it('카카오 오류나 http 표지 주소는 null로 처리', async () => {
 		fetchMock
-			.mockResolvedValueOnce(naverResponse([], false, 429))
+			.mockResolvedValueOnce(kakaoResponse([], false, 401))
 			.mockResolvedValueOnce(
-				naverResponse([
-					{ isbn: '9788900000000', image: 'http://insecure/a.jpg' },
+				kakaoResponse([
+					{ isbn: '9788900000000', thumbnail: 'http://insecure/a.jpg' },
 				]),
 			);
 		const res = createRes();
@@ -130,8 +130,8 @@ describe('GET /api/books/covers', () => {
 		});
 	});
 
-	it('네이버 키가 없으면 500', async () => {
-		delete process.env.NAVER_SEARCH_CLIENT_SECRET;
+	it('카카오 키가 없으면 500', async () => {
+		delete process.env.KAKAO_REST_API_KEY;
 		const res = createRes();
 		await handler(
 			{ method: 'GET', query: { isbns: '9788937460449' } } as any,

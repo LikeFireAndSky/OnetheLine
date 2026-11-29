@@ -6,6 +6,8 @@ import { BookFormValues, bookSchema } from '../config/bookEnrollmentConfig';
 import { usePutReadingLog } from '../api/usePutReadingLog';
 import { useGetBookInfo } from '../api/useGetBookInfo';
 import { BookData, useBookData } from '@/shared/share/BookDataContext';
+import { useGetReadingLog } from '@/entities/archive/api/useGetReadingLog';
+import { resolveBookId } from '../lib/resolveBookId';
 
 const useBookEnrollment = (bookData?: BookData) => {
 	// 삭제 API 및 검색 API 관련 훅
@@ -22,6 +24,9 @@ const useBookEnrollment = (bookData?: BookData) => {
 		isError,
 		refetch,
 	} = useGetBookInfo(searchQuery);
+
+	// 이미 서재에 있는 책인지 확인하기 위한 서재 데이터 (홈/서재와 캐시 공유)
+	const { data: readingLog } = useGetReadingLog();
 
 	// react-hook-form 초기화 (책 등록 관련 폼)
 	const {
@@ -121,8 +126,14 @@ const useBookEnrollment = (bookData?: BookData) => {
 	 */
 	const handleSelectBook = useCallback(
 		(book: any) => {
+			// 서재에 같은 ISBN의 책이 있으면 기존 BookId와 카테고리를 이어서 사용
+			const { bookId, existingBook } = resolveBookId(
+				book.isbn ?? '',
+				readingLog?.data ?? [],
+			);
 			setValue('bookTitle', book.title);
-			setValue('bookIsbn', book.isbn);
+			setValue('bookIsbn', bookId);
+			if (existingBook?.Category) setValue('category', existingBook.Category);
 			setValue('bookPublisher', book.publisher);
 			setValue(
 				'bookAuthor',
@@ -131,7 +142,7 @@ const useBookEnrollment = (bookData?: BookData) => {
 			setValue('bookPublishedDate', book.pubdate);
 			setOpen(false);
 		},
-		[setValue],
+		[setValue, readingLog],
 	);
 
 	/**
