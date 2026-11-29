@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 
-// 네이버 책 검색은 서버 API(/api/books/search)를 통해서만 호출 (API 키는 서버에만 존재)
+// 책 검색은 서버 API(/api/books/search, 카카오 책 검색)를 통해서만 호출 (API 키는 서버에만 존재)
 const getBookInfo = async (bookTitle: string) => {
 	const response = await axios.get('/api/books/search', {
 		params: {
