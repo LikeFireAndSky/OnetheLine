@@ -76,10 +76,11 @@ describe('Book Enrollment Config', () => {
 				expect(errors.bookTitle).toContain('책을 검색하여 등록해주세요.');
 				expect(errors.bookIsbn).toContain('ISBN is required.');
 				expect(errors.category).toContain('카테고리를 선택해주세요.');
-				expect(errors.bookPublisher).toContain('출판사를 입력해주세요.');
+				// 출판사/출판일은 검색 결과에 없을 수 있어 필수가 아님
+				expect(errors.bookPublisher).toBeUndefined();
 				expect(errors.bookAuthor).toContain('저자를 입력해주세요.');
 				expect(errors.sentence).toContain('최소 2글자 이상 입력해주세요.');
-				expect(errors.bookPublishedDate).toContain('출판일을 입력해주세요.');
+				expect(errors.bookPublishedDate).toBeUndefined();
 			}
 		});
 

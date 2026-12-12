@@ -1,39 +1,42 @@
 // useBookEnrollment.test.tsx
 import { renderHook, act } from '@testing-library/react';
-import useBookEnrollment from '../model/useBookEnrollment'; // 실제 경로에 맞게 수정
+import useBookEnrollment from '../model/useBookEnrollment';
 
-// 모킹: usePutReadingLog
+// 모킹: usePutReadingLog - mutate(data, { onSuccess, onError })에서 결과를 테스트가 정함
 const mockMutate = jest.fn();
-const mockIsPending = false;
-const mockRefetch = jest.fn();
-
 jest.mock('../api/usePutReadingLog', () => ({
 	__esModule: true,
 	usePutReadingLog: () => ({
 		mutate: mockMutate,
-		isPending: mockIsPending,
+		isPending: false,
 	}),
 }));
 
-// 모킹: useGetBookInfo - 검색어(query)에 따라 간단한 결과를 반환하도록 설정
+// 모킹: useGetBookInfo - 검색어가 있으면 결과 한 권
+const mockSearchCalls: string[] = [];
 jest.mock('../api/useGetBookInfo', () => ({
 	__esModule: true,
-	useGetBookInfo: (query: string) => ({
-		data: query
-			? [
-					{
-						title: 'Test Book',
-						isbn: '123',
-						publisher: 'Test Publisher',
-						author: 'Test Author',
-						pubdate: '19990927',
-					},
-				]
-			: [],
-		isLoading: false,
-		isError: false,
-		refetch: mockRefetch,
-	}),
+	useGetBookInfo: (query: string) => {
+		mockSearchCalls.push(query);
+		return {
+			data: query
+				? {
+						items: [
+							{
+								title: 'Test Book',
+								isbn: '9781234567897',
+								publisher: 'Test Publisher',
+								author: 'Test Author',
+								pubdate: '19990927',
+								image: 'https://example.com/cover.jpg',
+							},
+						],
+					}
+				: undefined,
+			isFetching: false,
+			isError: false,
+		};
+	},
 }));
 
 // 모킹: 서재 데이터 - 이미 등록된 책 한 권 (예전 네이버 형식 BookId)
@@ -42,109 +45,103 @@ jest.mock('@/entities/archive/api/useGetReadingLog', () => ({
 	useGetReadingLog: () => ({
 		data: {
 			data: [
-				{ BookId: '8937460440 9788937460449', Category: 'literature-arts' },
+				{
+					BookId: '8937460440 9788937460449',
+					BookTitle: '데미안',
+					BookAuthor: '헤르만 헤세',
+					BookPublisher: '민음사',
+					BookPublishedDate: '20000101',
+					Category: 'literature-arts',
+					LastUpdated: '100',
+					Contents: [{ SentenceID: 'a', Content: '문장', Timestamp: 100 }],
+				},
 			],
 		},
 	}),
 }));
 
+const validForm = {
+	bookTitle: 'Title',
+	bookIsbn: '9781234567897',
+	category: 'literature-arts',
+	sentence: 'A sample sentence',
+	bookAuthor: 'Author Name',
+	bookPublisher: 'Publisher Name',
+	bookPublishedDate: '19990927',
+};
+
 describe('useBookEnrollment hook', () => {
 	beforeEach(() => {
-		mockMutate.mockClear();
-		mockRefetch.mockClear();
+		mockMutate.mockReset();
+		mockSearchCalls.length = 0;
 	});
 
-	it('should initialize with default values', () => {
+	it('처음에는 검색 전 상태이고 최근 읽은 책을 보여준다', () => {
 		const { result } = renderHook(() => useBookEnrollment());
 		expect(result.current.searchQuery).toBe('');
-		expect(result.current.open).toBe(false);
-		expect(result.current.isLoading).toBe(false);
-		expect(result.current.isError).toBe(false);
 		expect(result.current.searchResults).toEqual([]);
+		expect(result.current.selectedBook).toBeNull();
+		expect(result.current.recentBooks.map(book => book.BookId)).toEqual([
+			'8937460440 9788937460449',
+		]);
 		expect(result.current.mutationLoading).toBe(false);
 	});
 
-	it('handleSearchChange updates searchQuery after debounce', () => {
-		jest.useFakeTimers();
-		const { result } = renderHook(() => useBookEnrollment());
-		// handleSearchChange는 setSearchQuery로 할당되어 있음
-		act(() => {
-			result.current.setSearchQuery('New Query');
-			jest.advanceTimersByTime(300);
-		});
-		expect(result.current.searchQuery).toBe('New Query');
-		jest.useRealTimers();
-	});
-
-	it('handleOpen alerts when searchQuery is empty', () => {
-		// alert 스파이 설정
-		const alertSpy = jest.spyOn(window, 'alert').mockImplementation(() => {});
+	it('검색어 없이 검색하면 안내 문구를 보이고 조회하지 않는다', () => {
 		const { result } = renderHook(() => useBookEnrollment());
 		act(() => {
-			result.current.handleOpen();
+			result.current.setSearchInput('   ');
 		});
-		expect(alertSpy).toHaveBeenCalledWith('검색어를 입력해주세요.');
-		alertSpy.mockRestore();
+		act(() => {
+			result.current.handleSearch();
+		});
+		expect(result.current.searchMessage).toBe('검색어를 입력해 주세요.');
+		expect(result.current.searchQuery).toBe('');
 	});
 
-	it('handleOpen calls refetch and toggles open when searchQuery is non-empty', () => {
-		jest.useFakeTimers();
+	it('검색 버튼/Enter로 검색어를 확정해야 조회한다', () => {
 		const { result } = renderHook(() => useBookEnrollment());
-		// 검색어를 업데이트하여 비어있지 않은 상태로 만듦
 		act(() => {
-			result.current.setSearchQuery('Some Query');
-			jest.advanceTimersByTime(300);
+			result.current.setSearchInput(' 테스트 ');
 		});
-		// 검색어가 있으므로 refetch가 호출되고 open 상태가 토글됨
+		expect(result.current.searchQuery).toBe('');
 		act(() => {
-			result.current.handleOpen();
+			result.current.handleSearch();
 		});
-		expect(mockRefetch).toHaveBeenCalled();
-		expect(result.current.open).toBe(true);
-		// 다시 호출하면 open 상태가 false로 토글됨
-		act(() => {
-			result.current.handleOpen();
-		});
-		expect(result.current.open).toBe(false);
-		jest.useRealTimers();
+		expect(result.current.searchQuery).toBe('테스트');
+		expect(mockSearchCalls).toContain('테스트');
+		expect(result.current.searchResults).toHaveLength(1);
 	});
 
-	it('onSubmit calls mutation.mutate with form data', () => {
+	it('검색 결과에서 고른 새 책은 ISBN13으로 저장하고 검색을 닫는다', () => {
 		const { result } = renderHook(() => useBookEnrollment());
-		const formData = {
-			bookTitle: 'Title',
-			bookIsbn: 'ISBN123',
-			category: 'Fiction',
-			sentence: 'A sample sentence',
-			bookAuthor: 'Author Name',
-			bookPublisher: 'Publisher Name',
-			bookPublishedDate: '19990927',
-		};
 		act(() => {
-			result.current.onSubmit(formData);
+			result.current.setSearchInput('테스트');
 		});
-		expect(mockMutate).toHaveBeenCalledWith(formData);
+		act(() => {
+			result.current.handleSearch();
+		});
+		act(() => {
+			result.current.handleSelectBook({
+				title: '새 책',
+				isbn: '1234567890 9781234567897',
+				publisher: '출판사',
+				author: '',
+				pubdate: '',
+				image: 'https://example.com/new.jpg',
+			});
+		});
+		expect(result.current.getValues('bookIsbn')).toBe('9781234567897');
+		expect(result.current.getValues('bookAuthor')).toBe('작가 미상');
+		expect(result.current.selectedBook).toMatchObject({
+			title: '새 책',
+			image: 'https://example.com/new.jpg',
+		});
+		expect(result.current.searchQuery).toBe('');
+		expect(result.current.searchInput).toBe('');
 	});
 
-	it('handleSelectBook sets book info and closes dialog', () => {
-		const { result } = renderHook(() => useBookEnrollment());
-		const dummyBook = {
-			title: 'Dummy Book',
-			isbn: 'DUMMYISBN',
-			publisher: 'Dummy Publisher',
-			author: 'Dummy Author',
-		};
-		// handleSelectBook를 호출하면 setValue를 통해 폼 값이 업데이트되고, open은 false가 됨
-		act(() => {
-			// 초기값을 빈 문자열로 설정한 후, handleSelectBook 호출
-			result.current.setValue('bookTitle', '');
-			result.current.handleSelectBook(dummyBook);
-		});
-		expect(result.current.getBookTitle()).toBe(dummyBook.title);
-		expect(result.current.open).toBe(false);
-	});
-
-	it('handleSelectBook reuses the existing BookId and category for a book already in the library', () => {
+	it('서재에 있는 책을 검색으로 고르면 기존 BookId와 카테고리를 이어서 쓴다', () => {
 		const { result } = renderHook(() => useBookEnrollment());
 		act(() => {
 			result.current.handleSelectBook({
@@ -160,32 +157,94 @@ describe('useBookEnrollment hook', () => {
 			'8937460440 9788937460449',
 		);
 		expect(result.current.getValues('category')).toBe('literature-arts');
+		expect(result.current.selectedBook?.sentenceCount).toBe(1);
 	});
 
-	it('handleSelectBook stores a new book with its ISBN13', () => {
+	it('최근 읽은 책을 고르면 책 정보와 카테고리를 채운다', () => {
 		const { result } = renderHook(() => useBookEnrollment());
 		act(() => {
-			result.current.handleSelectBook({
-				title: '새 책',
-				isbn: '1234567890 9781234567897',
-				publisher: '출판사',
-				author: '저자',
-				pubdate: '20260101',
-			});
+			result.current.handleSelectRecent(result.current.recentBooks[0]);
 		});
-		expect(result.current.getValues('bookIsbn')).toBe('9781234567897');
+		expect(result.current.getValues('bookTitle')).toBe('데미안');
+		expect(result.current.getValues('category')).toBe('literature-arts');
+		expect(result.current.selectedBook?.bookId).toBe(
+			'8937460440 9788937460449',
+		);
 	});
 
-	it('getBookTitle returns default text if bookTitle is empty', () => {
+	it('다른 책 고르기는 책 선택을 해제한다', () => {
 		const { result } = renderHook(() => useBookEnrollment());
 		act(() => {
-			result.current.setValue('bookTitle', '');
+			result.current.handleSelectRecent(result.current.recentBooks[0]);
 		});
-		expect(result.current.getBookTitle()).toBe('책을 먼저 검색해주세요.');
+		act(() => {
+			result.current.clearBook();
+		});
+		expect(result.current.selectedBook).toBeNull();
+		expect(result.current.getValues('bookTitle')).toBe('');
+		expect(result.current.getValues('bookIsbn')).toBe('');
+		expect(result.current.getValues('category')).toBe('');
 	});
 
-	it('mutationLoading reflects mutation.isPending', () => {
+	it('서재에서 넘어온 책으로 시작한다', () => {
+		const { result } = renderHook(() =>
+			useBookEnrollment({
+				BookId: '9788937460449',
+				BookTitle: '데미안',
+				BookAuthor: '헤르만 헤세',
+				BookPublisher: '민음사',
+				BookPublishedDate: '20000101',
+				Category: 'literature-arts',
+				Contents: [{}, {}],
+			}),
+		);
+		expect(result.current.selectedBook).toMatchObject({
+			bookId: '9788937460449',
+			sentenceCount: 2,
+		});
+		expect(result.current.getValues('category')).toBe('literature-arts');
+	});
+
+	it('등록에 성공하면 구절 입력창만 비우고 완료 팝업을 띄운다', () => {
+		mockMutate.mockImplementation((_data, options) => options.onSuccess());
 		const { result } = renderHook(() => useBookEnrollment());
-		expect(result.current.mutationLoading).toBe(false);
+		act(() => {
+			result.current.handleSelectRecent(result.current.recentBooks[0]);
+			result.current.setValue('sentence', validForm.sentence);
+		});
+		act(() => {
+			result.current.onSubmit(validForm);
+		});
+
+		expect(mockMutate).toHaveBeenCalledWith(validForm, expect.any(Object));
+		expect(result.current.getValues('sentence')).toBe('');
+		// 같은 책을 이어서 기록할 수 있게 책 정보는 유지하고 문장 수만 늘림
+		expect(result.current.getValues('bookTitle')).toBe('데미안');
+		expect(result.current.selectedBook?.sentenceCount).toBe(2);
+		expect(result.current.savedSentence).toEqual({
+			bookTitle: 'Title',
+			sentence: 'A sample sentence',
+		});
+		expect(result.current.submitError).toBeUndefined();
+
+		act(() => {
+			result.current.closeSuccess();
+		});
+		expect(result.current.savedSentence).toBeNull();
+	});
+
+	it('등록에 실패하면 쓴 문장을 그대로 두고 안내한다', () => {
+		mockMutate.mockImplementation((_data, options) => options.onError());
+		const { result } = renderHook(() => useBookEnrollment());
+		act(() => {
+			result.current.setValue('sentence', validForm.sentence);
+		});
+		act(() => {
+			result.current.onSubmit(validForm);
+		});
+
+		expect(result.current.getValues('sentence')).toBe(validForm.sentence);
+		expect(result.current.savedSentence).toBeNull();
+		expect(result.current.submitError).toMatch('등록하지 못했어요');
 	});
 });

@@ -71,11 +71,14 @@ export const bookSchema = z.object({
 	bookTitle: z.string().nonempty('책을 검색하여 등록해주세요.'),
 	bookIsbn: z.string().nonempty('ISBN is required.'),
 	category: z.string().nonempty('카테고리를 선택해주세요.'),
-	bookPublisher: z.string().nonempty('출판사를 입력해주세요.'),
+	// 출판사/출판일은 책 검색 결과에 없을 수 있고 사용자가 직접 입력할 칸도 없으므로 필수가 아님
+	bookPublisher: z.string(),
 	bookAuthor: z.string().nonempty('저자를 입력해주세요.'),
-	bookPublishedDate: z.string().nonempty('출판일을 입력해주세요.'),
+	bookPublishedDate: z.string(),
+	// 앞뒤 공백을 뺀 길이로 검사 (서버도 같은 기준)
 	sentence: z
 		.string()
+		.trim()
 		.min(2, '최소 2글자 이상 입력해주세요.')
 		.max(500, '최대 500글자까지 입력 가능합니다.'),
 });

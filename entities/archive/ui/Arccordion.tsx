@@ -12,6 +12,7 @@ import {
 	TrashIcon,
 } from '@heroicons/react/24/outline';
 import DeleteDialog from './DeleteAlert';
+import EditSentenceDialog from './EditSentenceDialog';
 import {
 	getCategoryColor,
 	getCategoryHex,
@@ -139,6 +140,11 @@ const AccordionComponent = ({
 												BookAuthor={BookAuthor}
 												BookPublishedDate={BookPublishedDate}
 												BookPublisher={BookPublisher}
+											/>
+											<EditSentenceDialog
+												bookIsbn={BookId}
+												sentenceId={content.SentenceID}
+												content={content.Content}
 											/>
 											<DeleteDialog
 												BookId={BookId}

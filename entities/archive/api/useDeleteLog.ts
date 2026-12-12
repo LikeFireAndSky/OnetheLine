@@ -1,9 +1,9 @@
 import { api } from '@/shared/api/apiUtils';
-import { useMutation } from '@tanstack/react-query';
-import { useGetReadingLog } from './useGetReadingLog';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { invalidateLogQueries } from '@/shared/api/invalidateLogQueries';
 
 const useDeleteLog = () => {
-	const { refetch } = useGetReadingLog();
+	const queryClient = useQueryClient();
 
 	const deleteLog = async (bookIsbn?: string, sentenceId?: string) => {
 		const response = await api.delete('/log/log', {
@@ -16,7 +16,7 @@ const useDeleteLog = () => {
 	};
 
 	const mutation = useMutation({
-		mutationKey: ['putReadingLog'],
+		mutationKey: ['deleteReadingLog'],
 		mutationFn: ({
 			bookIsbn,
 			sentenceId,
@@ -25,10 +25,8 @@ const useDeleteLog = () => {
 			sentenceId: string;
 		}) => deleteLog(bookIsbn, sentenceId),
 
-		onSuccess: () => {
-			// 삭제 후 새로고침
-			refetch();
-		},
+		// 삭제 후 홈·서재·통계를 함께 새로고침
+		onSuccess: () => invalidateLogQueries(queryClient),
 
 		onError: error => {},
 
