@@ -13,6 +13,7 @@ import Image from 'next/image';
 import GOOGLE_IMAGE from '@/public/images/btn_google.svg';
 import NEW_LOGO from '@/public/images/NEW_LOGO.png';
 import Link from 'next/link';
+import { EnvelopeIcon } from '@heroicons/react/24/outline';
 
 // 👉 로그인 후 돌아갈 주소: 같은 사이트 주소만 허용하고 경로로 변환
 // (로그인 실패 후 next-auth가 되돌려 주는 절대 주소도 같은 사이트면 허용)
@@ -104,6 +105,19 @@ export default function LoginPage() {
 		signIn('cognito', { redirect: true, callbackUrl });
 	};
 
+	// 👉 이메일 로그인/회원가입: Cognito 로그인 화면(이메일·비밀번호)으로 바로 이동
+	// (인앱 브라우저 제한은 Google 로그인에만 해당하므로 여기서는 확인하지 않음)
+	const handleEmailLogin = () => {
+		const callbackUrl = getSafeCallbackUrl(
+			new URLSearchParams(window.location.search).get('callbackUrl'),
+		);
+		signIn(
+			'cognito',
+			{ redirect: true, callbackUrl },
+			{ identity_provider: 'COGNITO' },
+		);
+	};
+
 	return (
 		<>
 			<section className="flex w-full flex-1 items-center justify-center px-4 py-8">
@@ -142,6 +156,31 @@ export default function LoginPage() {
 							/>
 							<span>Google로 로그인</span>
 						</button>
+
+						<div
+							aria-hidden
+							className="my-4 flex items-center gap-3 text-[12px] text-ink-faint"
+						>
+							<span className="h-px flex-1 bg-rule" />
+							또는
+							<span className="h-px flex-1 bg-rule" />
+						</div>
+
+						{/* 이메일 로그인/회원가입 버튼 */}
+						<button
+							type="button"
+							className="btn-line h-14 gap-3 bg-hanji-light"
+							onClick={handleEmailLogin}
+						>
+							<EnvelopeIcon
+								aria-hidden
+								className="h-5 w-5"
+							/>
+							<span>이메일로 로그인 / 회원가입</span>
+						</button>
+						<p className="mt-2 text-center text-[12px] text-ink-muted">
+							처음이라면 이동한 화면에서 ‘가입’을 눌러 주세요.
+						</p>
 					</div>
 
 					<nav
@@ -184,8 +223,11 @@ export default function LoginPage() {
 				<DialogBody className="pt-0 text-[15px] leading-relaxed text-ink-soft">
 					OneTheLine은 사용자가 하루를 바꿀 한 줄의 문장을 기록하고 공유하는
 					서비스입니다.
-					<strong className="font-bold text-ink"> Google 로그인</strong>을 통해
-					개인화된 경험을 제공하며, 사용자의 문장을 안전하게 저장합니다.
+					<strong className="font-bold text-ink">
+						{' '}
+						Google 또는 이메일 로그인
+					</strong>
+					을 통해 개인화된 경험을 제공하며, 사용자의 문장을 안전하게 저장합니다.
 				</DialogBody>
 				<DialogFooter>
 					<button
