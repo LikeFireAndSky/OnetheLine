@@ -21,10 +21,10 @@ const toIsbnSet = (raw: string): Set<string> =>
  *   (예전 네이버 형식과 카카오 형식이 달라도 같은 책의 문장이 한 권으로 모이도록)
  * - 없으면 ISBN13(없으면 ISBN10)으로 정리한 값을 사용
  */
-export const resolveBookId = (
+export const resolveBookId = <T extends ExistingBook>(
 	selectedIsbn: string,
-	existingBooks: ExistingBook[],
-): { bookId: string; existingBook?: ExistingBook } => {
+	existingBooks: T[],
+): { bookId: string; existingBook?: T } => {
 	const selected = toIsbnSet(selectedIsbn ?? '');
 	if (selected.size === 0) return { bookId: (selectedIsbn ?? '').trim() };
 

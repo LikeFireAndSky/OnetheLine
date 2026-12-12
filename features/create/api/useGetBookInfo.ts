@@ -16,8 +16,9 @@ export const useGetBookInfo = (bookTitle: string) => {
 		queryKey: ['getBookInfo', bookTitle],
 		queryFn: () => getBookInfo(bookTitle),
 
-		enabled: false,
-
+		// 검색 버튼이나 Enter로 검색어를 확정했을 때만 조회
+		enabled: bookTitle.trim().length > 0,
+		staleTime: 1000 * 60 * 5,
 		retry: 1,
 	});
 	return query;

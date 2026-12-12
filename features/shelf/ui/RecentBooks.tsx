@@ -1,67 +1,20 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { useGetReadingLog } from '@/entities/archive/api/useGetReadingLog';
 import LinkButton from '@/entities/line/ui/LinkButton';
-import { getCategoryHex } from '@/features/create/config/bookEnrollmentConfig';
 import { useBookData } from '@/shared/share/BookDataContext';
 import { normalizeIsbn } from '@/shared/lib/isbn';
 import { removeParentheses } from '@/shared/lib/utils';
+import BookCover from '@/shared/ui/BookCover';
 import { useBookCovers, type BookCovers } from '../api/useBookCovers';
 import { getRecentBooks, type RecentBook } from '../lib/recentBooks';
 
 const TITLE = '최근 읽은 책';
 const MAX_BOOKS = 8;
-
-// 표지 (표지를 찾지 못하면 카테고리 색 천 표지에 제목을 적어 대신 보여줌)
-const BookCover = ({
-	src,
-	title,
-	category,
-}: {
-	src: string | null | undefined;
-	title: string;
-	category: string;
-}) => {
-	const coverFrame =
-		'relative aspect-[2/3] w-full overflow-hidden rounded-[2px] shadow-[2px_4px_10px_-5px_rgba(31,29,26,0.55)] transition-transform duration-200 group-hover:-translate-y-0.5';
-
-	if (src) {
-		return (
-			<div className={`${coverFrame} border border-rule bg-hanji-deep`}>
-				<Image
-					src={src}
-					alt=""
-					fill
-					sizes="96px"
-					unoptimized
-					referrerPolicy="no-referrer"
-					className="object-cover"
-				/>
-			</div>
-		);
-	}
-
-	return (
-		<div
-			className={`${coverFrame} flex items-center justify-center px-2 text-center`}
-			style={{ backgroundColor: getCategoryHex(category) }}
-		>
-			{/* 책등 선 */}
-			<span
-				aria-hidden
-				className="absolute inset-y-0 left-1.5 w-px bg-hanji-light/30"
-			/>
-			<span className="font-serif text-[12px] font-bold leading-snug text-hanji-light line-clamp-4">
-				{title}
-			</span>
-		</div>
-	);
-};
 
 /**
  * 최근 읽은 책 목록 (가로로 넘겨보는 책장)

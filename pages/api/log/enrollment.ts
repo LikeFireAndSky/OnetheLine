@@ -9,11 +9,17 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/shared/auth/authOptions';
 import { updateUserStatisticsOnAdd } from '@/processes/user/lib/updateUserStatisticsOnAdd';
 
+const SENTENCE_MIN_LENGTH = 2;
+const SENTENCE_MAX_LENGTH = 500;
+
+const isText = (value: unknown): value is string =>
+	typeof value === 'string' && value.trim().length > 0;
+
 export default async function handler(
 	req: NextApiRequest,
 	res: NextApiResponse,
 ) {
-	// GET이 아닌 요청은 즉시 거부
+	// POST가 아닌 요청은 즉시 거부
 	if (req.method !== 'POST') {
 		return res.status(405).json({ message: 'Method not allowed' });
 	}
@@ -37,21 +43,30 @@ export default async function handler(
 		bookPublisher,
 		bookPublishedDate,
 	} = req.body;
+	// 출판사/출판일은 책 검색 결과에 없을 수 있으므로 필수가 아님 (없으면 빈 문자열로 저장)
 	if (
 		!userId ||
-		!bookTitle ||
-		!category ||
-		!sentence ||
-		!bookIsbn ||
-		!bookAuthor ||
-		!bookPublisher ||
-		!bookPublishedDate
+		!isText(bookTitle) ||
+		!isText(category) ||
+		!isText(sentence) ||
+		!isText(bookIsbn) ||
+		!isText(bookAuthor)
 	) {
 		return res.status(400).json({
 			message:
-				'Missing required fields: userId, bookTitle, category, or sentence',
+				'Missing required fields: bookTitle, bookIsbn, bookAuthor, category, or sentence',
 		});
 	}
+	const trimmedSentence = sentence.trim();
+	if (
+		trimmedSentence.length < SENTENCE_MIN_LENGTH ||
+		trimmedSentence.length > SENTENCE_MAX_LENGTH
+	) {
+		return res.status(400).json({ message: 'Invalid sentence length' });
+	}
+	const publisher = typeof bookPublisher === 'string' ? bookPublisher : '';
+	const publishedDate =
+		typeof bookPublishedDate === 'string' ? bookPublishedDate : '';
 
 	// 고유 문장 ID 생성 및 타임스탬프 설정
 	const sentenceId = randomUUID();
@@ -73,7 +88,7 @@ export default async function handler(
 					{
 						M: {
 							SentenceID: { S: sentenceId },
-							Content: { S: sentence },
+							Content: { S: trimmedSentence },
 							Timestamp: { N: timestamp.toString() },
 						},
 					},
@@ -83,9 +98,9 @@ export default async function handler(
 			':category': { S: category },
 			':bookTitle': { S: bookTitle },
 			':bookAuthor': { S: bookAuthor },
-			':bookPublisher': { S: bookPublisher },
+			':bookPublisher': { S: publisher },
 			':lastUpdatedTime': { N: lastUpdatedTime },
-			':bookPublishedDate': { S: bookPublishedDate },
+			':bookPublishedDate': { S: publishedDate },
 		},
 		ReturnValues: 'ALL_NEW',
 	};
