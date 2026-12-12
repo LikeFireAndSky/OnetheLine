@@ -6,11 +6,7 @@ import { usePutReadingLog } from '../api/usePutReadingLog';
 import { useGetBookInfo } from '../api/useGetBookInfo';
 import { BookData } from '@/shared/share/BookDataContext';
 import { useGetReadingLog } from '@/entities/archive/api/useGetReadingLog';
-import {
-	getRecentBooks,
-	type RecentBook,
-	type ShelfLogSource,
-} from '@/features/shelf/lib/recentBooks';
+import { type ShelfLogSource } from '@/features/shelf/lib/recentBooks';
 import { resolveBookId } from '../lib/resolveBookId';
 
 // 책 검색 결과 항목 (/api/books/search가 돌려주는 형식)
@@ -41,23 +37,17 @@ export type SavedSentence = {
 	sentence: string;
 };
 
-const RECENT_BOOK_LIMIT = 6;
 const UNKNOWN_AUTHOR = '작가 미상';
 
 const useBookEnrollment = (bookData?: BookData) => {
 	const mutation = usePutReadingLog();
 
-	// 서재 데이터: 최근 읽은 책 목록, 이미 있는 책인지 확인 (홈/서재와 캐시 공유)
+	// 서재 데이터: 이미 서재에 있는 책인지 확인 (홈/서재와 캐시 공유)
 	const { data: readingLog } = useGetReadingLog();
 	const libraryBooks = useMemo<ShelfLogSource[]>(
 		() => readingLog?.data ?? [],
 		[readingLog],
 	);
-	const recentBooks = useMemo(
-		() => getRecentBooks(libraryBooks, RECENT_BOOK_LIMIT),
-		[libraryBooks],
-	);
-
 	// 검색: 입력 중인 검색어와 실제로 검색한 검색어를 분리 (검색 버튼/Enter로 확정)
 	const [searchInput, setSearchInput] = useState('');
 	const [searchQuery, setSearchQuery] = useState('');
@@ -89,6 +79,7 @@ const useBookEnrollment = (bookData?: BookData) => {
 	);
 
 	const {
+		control,
 		handleSubmit,
 		register,
 		watch,
@@ -186,31 +177,6 @@ const useBookEnrollment = (bookData?: BookData) => {
 	);
 
 	/**
-	 * 최근 읽은 책에서 고르기
-	 */
-	const handleSelectRecent = useCallback(
-		(book: RecentBook) => {
-			fillBook({
-				bookId: book.BookId,
-				title: book.BookTitle,
-				author: book.BookAuthor,
-				publisher: book.BookPublisher ?? '',
-				pubdate: book.BookPublishedDate ?? '',
-				category: book.Category,
-			});
-			setSelectedBook({
-				bookId: book.BookId,
-				title: book.BookTitle,
-				author: book.BookAuthor || UNKNOWN_AUTHOR,
-				publisher: book.BookPublisher ?? '',
-				category: book.Category,
-				sentenceCount: book.sentenceCount,
-			});
-		},
-		[fillBook],
-	);
-
-	/**
 	 * 다른 책 고르기 (선택 해제)
 	 */
 	const clearBook = useCallback(() => {
@@ -277,6 +243,7 @@ const useBookEnrollment = (bookData?: BookData) => {
 
 	return {
 		// 폼
+		control,
 		register,
 		handleSubmit,
 		onSubmit,
@@ -296,9 +263,7 @@ const useBookEnrollment = (bookData?: BookData) => {
 		isSearchError,
 		// 책 선택
 		selectedBook,
-		recentBooks,
 		handleSelectBook,
-		handleSelectRecent,
 		clearBook,
 		// 등록
 		mutationLoading: mutation.isPending,

@@ -60,6 +60,15 @@ jest.mock('@/entities/archive/api/useGetReadingLog', () => ({
 	}),
 }));
 
+// 서재에 이미 있는 책의 검색 결과 (카카오 형식)
+const demian = {
+	title: '데미안',
+	isbn: '89374604XX 9788937460449',
+	publisher: '민음사',
+	author: '헤르만 헤세',
+	pubdate: '20000101',
+};
+
 const validForm = {
 	bookTitle: 'Title',
 	bookIsbn: '9781234567897',
@@ -76,14 +85,11 @@ describe('useBookEnrollment hook', () => {
 		mockSearchCalls.length = 0;
 	});
 
-	it('처음에는 검색 전 상태이고 최근 읽은 책을 보여준다', () => {
+	it('처음에는 검색 전 상태이다', () => {
 		const { result } = renderHook(() => useBookEnrollment());
 		expect(result.current.searchQuery).toBe('');
 		expect(result.current.searchResults).toEqual([]);
 		expect(result.current.selectedBook).toBeNull();
-		expect(result.current.recentBooks.map(book => book.BookId)).toEqual([
-			'8937460440 9788937460449',
-		]);
 		expect(result.current.mutationLoading).toBe(false);
 	});
 
@@ -160,22 +166,10 @@ describe('useBookEnrollment hook', () => {
 		expect(result.current.selectedBook?.sentenceCount).toBe(1);
 	});
 
-	it('최근 읽은 책을 고르면 책 정보와 카테고리를 채운다', () => {
-		const { result } = renderHook(() => useBookEnrollment());
-		act(() => {
-			result.current.handleSelectRecent(result.current.recentBooks[0]);
-		});
-		expect(result.current.getValues('bookTitle')).toBe('데미안');
-		expect(result.current.getValues('category')).toBe('literature-arts');
-		expect(result.current.selectedBook?.bookId).toBe(
-			'8937460440 9788937460449',
-		);
-	});
-
 	it('다른 책 고르기는 책 선택을 해제한다', () => {
 		const { result } = renderHook(() => useBookEnrollment());
 		act(() => {
-			result.current.handleSelectRecent(result.current.recentBooks[0]);
+			result.current.handleSelectBook(demian);
 		});
 		act(() => {
 			result.current.clearBook();
@@ -209,7 +203,7 @@ describe('useBookEnrollment hook', () => {
 		mockMutate.mockImplementation((_data, options) => options.onSuccess());
 		const { result } = renderHook(() => useBookEnrollment());
 		act(() => {
-			result.current.handleSelectRecent(result.current.recentBooks[0]);
+			result.current.handleSelectBook(demian);
 			result.current.setValue('sentence', validForm.sentence);
 		});
 		act(() => {

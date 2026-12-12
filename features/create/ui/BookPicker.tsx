@@ -1,12 +1,8 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React from 'react';
 import { MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import BookCover from '@/shared/ui/BookCover';
-import { normalizeIsbn } from '@/shared/lib/isbn';
-import { useBookCovers } from '@/features/shelf/api/useBookCovers';
-import { RecentBooksShelf } from '@/features/shelf/ui/RecentBooks';
-import type { RecentBook } from '@/features/shelf/lib/recentBooks';
 import type { BookSearchResult } from '../model/useBookEnrollment';
 
 // 검색 중 자리 표시
@@ -31,7 +27,7 @@ const ResultSkeleton = () => (
 );
 
 /**
- * 책 고르기: 검색창 + (검색 결과 또는 최근 읽은 책)
+ * 책 고르기: 검색창 + 검색 결과
  */
 const BookPicker = ({
 	searchInput,
@@ -44,8 +40,6 @@ const BookPicker = ({
 	isSearchError,
 	onCloseSearch,
 	onSelectBook,
-	recentBooks,
-	onSelectRecent,
 }: {
 	searchInput: string;
 	onSearchInputChange: (value: string) => void;
@@ -57,18 +51,7 @@ const BookPicker = ({
 	isSearchError: boolean;
 	onCloseSearch: () => void;
 	onSelectBook: (book: BookSearchResult) => void;
-	recentBooks: RecentBook[];
-	onSelectRecent: (book: RecentBook) => void;
 }) => {
-	const recentIsbns = useMemo(
-		() =>
-			recentBooks
-				.map(book => normalizeIsbn(book.BookId))
-				.filter((isbn): isbn is string => isbn !== null),
-		[recentBooks],
-	);
-	const { data: covers } = useBookCovers(recentIsbns);
-
 	return (
 		<div>
 			{/* 검색창 (기록 폼 안에 있으므로 Enter가 폼 제출이 되지 않게 막음) */}
@@ -115,7 +98,7 @@ const BookPicker = ({
 				</p>
 			)}
 
-			{searchQuery ? (
+			{searchQuery && (
 				// 검색 결과
 				<div
 					className="mt-3"
@@ -183,18 +166,6 @@ const BookPicker = ({
 						</ul>
 					)}
 				</div>
-			) : (
-				recentBooks.length > 0 && (
-					// 최근 읽은 책에서 바로 고르기
-					<div className="mt-5">
-						<p className="eyebrow">최근 읽은 책에서 고르기</p>
-						<RecentBooksShelf
-							books={recentBooks}
-							covers={covers}
-							onSelect={onSelectRecent}
-						/>
-					</div>
-				)
 			)}
 		</div>
 	);

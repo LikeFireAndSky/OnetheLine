@@ -2,6 +2,8 @@
 
 import React, { useId, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { Controller } from 'react-hook-form';
+import { Option, Select } from '@material-tailwind/react';
 import { PencilSquareIcon } from '@heroicons/react/24/outline';
 import useBookEnrollment, {
 	type SelectedBook,
@@ -109,6 +111,7 @@ const SelectedBookCard = ({
 
 const BookEnrollment = ({ bookData }: { bookData?: BookData }) => {
 	const {
+		control,
 		register,
 		handleSubmit,
 		onSubmit,
@@ -124,9 +127,7 @@ const BookEnrollment = ({ bookData }: { bookData?: BookData }) => {
 		isSearching,
 		isSearchError,
 		selectedBook,
-		recentBooks,
 		handleSelectBook,
-		handleSelectRecent,
 		clearBook,
 		mutationLoading,
 		submitError,
@@ -136,7 +137,6 @@ const BookEnrollment = ({ bookData }: { bookData?: BookData }) => {
 
 	const router = useRouter();
 	const sentenceId = useId();
-	const categoryTitleId = useId();
 	const sentenceRef = useRef<HTMLTextAreaElement | null>(null);
 	const { ref: registerSentenceRef, ...sentenceField } = register('sentence');
 	const sentence = watch('sentence') ?? '';
@@ -178,11 +178,6 @@ const BookEnrollment = ({ bookData }: { bookData?: BookData }) => {
 								handleSelectBook(book);
 								focusSentence();
 							}}
-							recentBooks={recentBooks}
-							onSelectRecent={book => {
-								handleSelectRecent(book);
-								focusSentence();
-							}}
 						/>
 					)}
 					<FieldError message={errors.bookTitle?.message} />
@@ -191,41 +186,37 @@ const BookEnrollment = ({ bookData }: { bookData?: BookData }) => {
 				<Step
 					number={2}
 					title="어떤 분야의 책인가요?"
-					titleId={categoryTitleId}
 				>
-					<div
-						role="radiogroup"
-						aria-labelledby={categoryTitleId}
-						className="flex flex-wrap gap-2"
-					>
-						{bookCategoriesKor.map(item => {
-							const checked = category === item.type;
-							return (
-								<label
-									key={item.type}
-									className={`inline-flex h-10 cursor-pointer select-none items-center gap-1.5 rounded-full border px-3.5 text-[14px] transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ink/30 ${
-										checked
-											? 'border-ink bg-ink font-medium text-hanji-light'
-											: 'border-rule bg-hanji-light text-ink-soft hover:border-ink'
-									}`}
-								>
-									<input
-										type="radio"
+					{/* 카테고리: 선택 목록 (서재에 있는 책을 고르면 기존 카테고리가 자동으로 선택됨) */}
+					<Controller
+						name="category"
+						control={control}
+						render={({ field }) => (
+							<Select
+								color="gray"
+								label="책 카테고리"
+								{...field}
+								placeholder="카테고리를 선택하세요"
+								menuProps={{ className: 'bg-hanji-light' }}
+							>
+								{bookCategoriesKor.map(item => (
+									<Option
+										key={item.type}
 										value={item.type}
-										className="sr-only"
-										{...register('category')}
-									/>
-									<span
-										aria-hidden
-										className={`h-2.5 w-2.5 rounded-full ${item.color} ${
-											checked ? 'ring-1 ring-hanji-light' : ''
-										}`}
-									/>
-									{item.kor}
-								</label>
-							);
-						})}
-					</div>
+										className="w-full flex justify-between"
+									>
+										<div className="w-full flex justify-between items-center gap-2 text-ink">
+											<p>{item.kor}</p>
+											<p
+												aria-hidden
+												className={`w-3 h-3 rounded-full ${item.color}`}
+											/>
+										</div>
+									</Option>
+								))}
+							</Select>
+						)}
+					/>
 					<FieldError message={errors.category?.message} />
 				</Step>
 
