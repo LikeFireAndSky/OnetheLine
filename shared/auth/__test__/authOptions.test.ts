@@ -30,14 +30,18 @@ describe('authOptions', () => {
 		mockEnsureUser.mockReset().mockResolvedValue(undefined);
 	});
 
-	it('Cognito discovery 주소와 Google 바로가기 파라미터를 사용한다', () => {
+	it('Cognito discovery 주소와 Google 바로가기·한국어 파라미터를 사용한다', () => {
 		const [provider] = authOptions.providers;
 		expect(provider.id).toBe('cognito');
 		expect(provider.wellKnown).toBe(
 			'https://cognito-idp.ap-northeast-2.amazonaws.com/ap-northeast-2_TEST/.well-known/openid-configuration',
 		);
 		expect(provider.options.authorization).toEqual({
-			params: { scope: 'openid email profile', identity_provider: 'Google' },
+			params: {
+				scope: 'openid email profile',
+				identity_provider: 'Google',
+				lang: 'ko',
+			},
 		});
 		expect(provider.options.checks).toEqual(['pkce', 'state', 'nonce']);
 	});
@@ -48,9 +52,18 @@ describe('authOptions', () => {
 			await expect(callbacks.signIn({ account, profile })).resolves.toBe(true);
 		});
 
-		it('Google identity가 없으면 거부한다', async () => {
+		it('이메일로 가입한 계정(외부 IdP 없음)은 허용한다', async () => {
+			await expect(
+				callbacks.signIn({ account, profile: { sub: 'cognito-uuid' } }),
+			).resolves.toBe(true);
+			// sub가 없으면 서재 ID를 정할 수 없으므로 거부
+			await expect(
+				callbacks.signIn({ account, profile: { email: 'a@b.c' } }),
+			).resolves.toBe(false);
+		});
+
+		it('Google이 아닌 외부 IdP나 깨진 identities는 거부한다', async () => {
 			for (const identities of [
-				undefined,
 				'not json',
 				[{ providerName: 'Facebook', userId: '9' }],
 				[{ providerName: 'Google', userId: '' }],
@@ -121,6 +134,25 @@ describe('authOptions', () => {
 			expect(token.userId).toBe('1');
 			expect(JSON.stringify(spy.mock.calls)).not.toContain('user@example.com');
 			spy.mockRestore();
+		});
+
+		it('이메일 가입 계정은 Cognito sub를 userId로 쓰고 가입 방법을 Email로 저장한다', async () => {
+			const token = await callbacks.jwt({
+				token: {},
+				account,
+				profile: {
+					sub: 'a1b2c3d4-0000-4000-8000-000000000000',
+					email: 'reader@example.com',
+				},
+			});
+			expect(token.userId).toBe('a1b2c3d4-0000-4000-8000-000000000000');
+			expect(token.provider).toBe('Email');
+			expect(mockEnsureUser).toHaveBeenCalledWith({
+				userId: 'a1b2c3d4-0000-4000-8000-000000000000',
+				name: '',
+				email: 'reader@example.com',
+				provider: 'Email',
+			});
 		});
 
 		it('로그인 이후 호출에서는 token을 그대로 둔다', async () => {

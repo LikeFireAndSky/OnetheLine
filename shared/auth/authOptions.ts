@@ -26,6 +26,8 @@ type CognitoIdTokenClaims = {
 };
 
 const GOOGLE_PROVIDER_NAME = 'Google';
+// 이메일/비밀번호로 가입한 Cognito 사용자 (외부 IdP 없음)
+const EMAIL_PROVIDER_NAME = 'Email';
 
 // 끝에 붙은 '/'를 제거해 wellKnown 주소가 '//.well-known'이 되지 않도록 함
 const COGNITO_ISSUER = (process.env.COGNITO_ISSUER ?? '').replace(/\/+$/, '');
@@ -44,7 +46,8 @@ const parseIdentities = (raw: unknown): CognitoIdentity[] => {
 	}
 	if (!Array.isArray(value)) return [];
 	return value.filter(
-		(item): item is CognitoIdentity => typeof item === 'object' && item !== null,
+		(item): item is CognitoIdentity =>
+			typeof item === 'object' && item !== null,
 	);
 };
 
@@ -68,6 +71,27 @@ const findGoogleIdentity = (
 	};
 };
 
+/**
+ * 로그인한 계정의 서재 ID(userId)와 가입 방법 결정
+ * - Google 연동: 기존 데이터와 이어지도록 Google 'sub' 사용
+ * - 이메일 가입(identities 클레임 없음): Cognito 'sub'(UUID) 사용 - 숫자인 Google ID와 겹치지 않음
+ * - 그 밖의 외부 IdP: 허용하지 않음 (null)
+ */
+export const resolveAccount = (
+	claims: CognitoIdTokenClaims | undefined,
+): { userId: string; provider: string } | null => {
+	if (!claims) return null;
+	if (claims.identities !== undefined && claims.identities !== null) {
+		const googleIdentity = findGoogleIdentity(claims.identities);
+		return googleIdentity
+			? { userId: googleIdentity.userId, provider: GOOGLE_PROVIDER_NAME }
+			: null;
+	}
+	return typeof claims.sub === 'string' && claims.sub.length > 0
+		? { userId: claims.sub, provider: EMAIL_PROVIDER_NAME }
+		: null;
+};
+
 export const authOptions: NextAuthOptions = {
 	providers: [
 		CognitoProvider({
@@ -75,11 +99,14 @@ export const authOptions: NextAuthOptions = {
 			clientSecret: process.env.COGNITO_CLIENT_SECRET ?? '',
 			issuer: COGNITO_ISSUER,
 			// authorize 엔드포인트는 wellKnown(discovery)에서 가져오고, 파라미터만 덮어씀
-			// identity_provider=Google → Cognito Hosted UI를 건너뛰고 바로 Google로 이동
+			// - 기본은 identity_provider=Google → Cognito 화면을 건너뛰고 바로 Google로 이동
+			// - 이메일 로그인은 signIn('cognito', ..., { identity_provider: 'COGNITO' })로 덮어씀
+			// - lang=ko: Cognito 로그인/회원가입 화면을 한국어로 표시
 			authorization: {
 				params: {
 					scope: 'openid email profile',
 					identity_provider: GOOGLE_PROVIDER_NAME,
+					lang: 'ko',
 				},
 			},
 			// 기본값은 state만 검사하므로 PKCE(인가 코드 탈취/주입 방지)와 nonce(ID 토큰 재사용 방지)를 추가
@@ -99,13 +126,14 @@ export const authOptions: NextAuthOptions = {
 
 	callbacks: {
 		/**
-		 * ✅ 로그인 허용 여부: Google 연동 계정만 허용
+		 * ✅ 로그인 허용 여부: Google 연동 계정과 이메일 가입 계정만 허용
 		 * (identity_provider 파라미터는 브라우저에서 바꿀 수 있으므로 서버에서 다시 확인)
 		 */
 		async signIn({ account, profile }) {
 			if (account?.provider !== 'cognito') return false;
-			const claims = profile as CognitoIdTokenClaims | undefined;
-			return findGoogleIdentity(claims?.identities) !== null;
+			return (
+				resolveAccount(profile as CognitoIdTokenClaims | undefined) !== null
+			);
 		},
 
 		/**
@@ -116,11 +144,10 @@ export const authOptions: NextAuthOptions = {
 		async jwt({ token, account, profile }) {
 			if (account && profile) {
 				const claims = profile as CognitoIdTokenClaims;
-				const googleIdentity = findGoogleIdentity(claims.identities);
-
-				// 기존 데이터 호환을 위해 Google 'sub'를 userId로 사용 (signIn 콜백에서 존재 보장)
-				token.userId = googleIdentity?.userId;
-				token.provider = googleIdentity?.providerName;
+				// Google은 기존 데이터와 이어지는 Google 'sub', 이메일 가입은 Cognito 'sub' (signIn 콜백에서 허용 확인)
+				const resolved = resolveAccount(claims);
+				token.userId = resolved?.userId;
+				token.provider = resolved?.provider;
 				token.name = claims.name ?? token.name;
 				token.email = claims.email ?? token.email;
 
